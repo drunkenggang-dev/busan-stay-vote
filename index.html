@@ -153,6 +153,7 @@ const SVG_CAM = '<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><c
 const TRIP_KEY = new URLSearchParams(location.search).get("t")==="test" ? "test" : "busan";
 const T = TRIPS[TRIP_KEY];
 const N = T.members.length;
+const nick = n => Array.from(String(n||""))[0] || "";   // 화면에는 이름 첫 글자만 (저장은 전체 이름)
 const CFG = window.APP_CONFIG || {};
 
 /* ===== 유틸 ===== */
@@ -256,14 +257,14 @@ function stats(){
 function render(){
   const a=document.activeElement; if(a && $("#app").contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return;
   $("#top").innerHTML = S.me ? `<div class="top"><div class="wrap"><div class="ttl"><b>결정장애 이씨의 최선</b><span>${esc(T.name)} · ${esc(fd(T.start))}–${esc(fd(addDays(T.start,T.baseNights)))}</span></div>
-    <button class="iconbtn" data-act="switch">● ${esc(S.me)}${S.admin?" · 총무":""}</button></div></div>` : "";
+    <button class="iconbtn" data-act="switch">● ${esc(nick(S.me))}${S.admin?" · 총무":""}</button></div></div>` : "";
   $("#app").innerHTML = S.me ? viewMain() : viewPick();
   if(S.sheet?.live) renderSheet();
 }
 function viewPick(){
   return `<section class="hero"><span class="eyebrow">${esc(T.name)}</span><h1>결정장애 이씨의 최선</h1><p class="sub">부산 1.16–18 · 숙소 비교와 투표</p></section>
   <section><p style="margin-bottom:12px">누구세요? 내 이름을 누르면 바로 숙소 후보가 나와요.</p>
-    <div class="pick">${T.members.map(n=>`<button data-act="me" data-name="${esc(n)}">${esc(n)}</button>`).join("")}</div>
+    <div class="pick">${T.members.map(n=>`<button data-act="me" data-name="${esc(n)}">${esc(nick(n))}</button>`).join("")}</div>
     <p class="muted small" style="margin-top:12px">가입·로그인은 필요 없어요. 이 휴대폰은 고른 이름을 기억해요. 누가 어느 숙소를 골랐는지는 아무에게도 보이지 않고, 숙소별 득표수만 보여요.</p></section>`;
 }
 function banner(){
@@ -284,7 +285,7 @@ function viewMain(){
           <span class="tr"><i style="width:${Math.round(r.n/N*100)}%"></i></span>
           <span class="small muted" style="grid-column:1/-1">${r.n?(why?"이유: "+esc(why):"이유 선택 없음"):"아직 표 없음"}${c.state==="ok"?` · ${T.baseNights}박 1인 ${nfmt(c.per)}원`:""}</span></div>`; }).join(""):`<p class="muted small">후보가 아직 없어요.</p>`}
       <div class="dash"></div>
-      <p class="small">${myP?`<b>${esc(S.me)}</b>의 선택: <b>${esc(myP.name)}</b> · 다른 숙소의 ‘이 숙소 선택’을 누르면 바뀌어요.`:`<b>${esc(S.me)}</b>, 아래 카드에서 ‘이 숙소 선택’을 누르세요.`}</p>
+      <p class="small">${myP?`<b>${esc(nick(S.me))}</b>의 선택: <b>${esc(myP.name)}</b> · 다른 숙소의 ‘이 숙소 선택’을 누르면 바뀌어요.`:`<b>${esc(nick(S.me))}</b>, 아래 카드에서 ‘이 숙소 선택’을 누르세요.`}</p>
       <p class="muted small" style="margin-top:4px">누가 어디를 골랐는지는 공개되지 않아요.</p>
     </div></section>
   <section><div class="sec-h"><h2>숙소 후보 <span class="muted num" style="font-weight:500">${S.cands.length}</span></h2>${S.admin?`<button class="link small" data-act="admin-off">총무 모드 끄기</button>`:""}</div>
@@ -356,7 +357,7 @@ function renderSheet(){
       <a class="btn ghost block" href="https://map.naver.com/p/search/${q}" target="_blank" rel="noopener">네이버 지도에서 열기 ↗</a>
       <a class="btn ghost block" href="https://map.kakao.com/?q=${q}" target="_blank" rel="noopener">카카오맵에서 열기 ↗</a>
       <a class="btn ghost block" href="https://www.google.com/maps/search/?api=1&query=${q}" target="_blank" rel="noopener">구글 지도에서 열기 ↗</a></div>`; }
-  else if(s.kind==="switch"){ title="이름 바꾸기"; body=`<div class="pick">${T.members.map(n=>`<button data-act="me" data-name="${esc(n)}" aria-pressed="${n===S.me}">${esc(n)}</button>`).join("")}</div>`; }
+  else if(s.kind==="switch"){ title="이름 바꾸기"; body=`<div class="pick">${T.members.map(n=>`<button data-act="me" data-name="${esc(n)}" aria-pressed="${n===S.me}">${esc(nick(n))}</button>`).join("")}</div>`; }
   else if(s.kind==="reasons"){ const mv=myVote(); const rs=new Set(mv?.reasons||[]); title="고른 이유 (선택)";
     body=`<div class="stack"><p class="muted small">여러 개 골라도 되고 안 골라도 돼요. 이유도 합계만 보여요.</p><div class="row">${REASONS.map(([k,l])=>`<button class="toggle" data-act="press" data-reason="${k}" aria-pressed="${rs.has(k)}">${l}</button>`).join("")}</div>
       <button class="btn block" data-act="save-reasons" data-id="${esc(s.id)}">저장</button></div>`; }

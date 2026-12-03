@@ -212,14 +212,23 @@ const S = { cands:[], totals:{}, loaded:false, err:null, sheet:null, busy:false,
   me: ls.get("me:"+TRIP_KEY,null), pin: ss.get("pin"), admin:false };
 if(S.me && !T.members.includes(S.me)) S.me=null;
 function myVote(){ return S.me ? ls.get(`vote:${TRIP_KEY}:${S.me}`,null) : null; }
+/* 복수 선택: 이 휴대폰에서 고른 숙소 목록 (예전 한 곳 선택 기록은 1곳짜리 목록으로 이어 씀) */
+function myPicks(){
+  if(!S.me) return []; let a=ls.get(`picks:${TRIP_KEY}:${S.me}`,null);
+  if(!Array.isArray(a)){ const o=myVote(); a=o?.pid?[o.pid]:[]; }
+  return S.cands.length ? a.filter(id=>S.cands.some(c=>c.id===id)) : a;
+}
+function setPicks(a){ ls.set(`picks:${TRIP_KEY}:${S.me}`,[...new Set(a)]); }
 
 async function load(silent){
   if(!configured){ S.err="config"; render(); return; }
   try{
-    const [c,t]=await Promise.all([
+    const [c,t,np]=await Promise.all([
       api(`/rest/v1/candidates?trip=eq.${TRIP_KEY}&select=id,data,sort&order=sort.asc`,null,"GET"),
-      rpc("vote_totals",{p_trip:TRIP_KEY})
+      rpc("vote_totals",{p_trip:TRIP_KEY}),
+      rpc("vote_participants",{p_trip:TRIP_KEY})
     ]);
+    S.voters=Number(np)||0;
     S.cands=(c||[]).map(x=>({id:x.id,sort:x.sort,...(x.data||{})}));
     S.totals=Object.fromEntries((t||[]).map(x=>[x.pid,{n:x.votes,reasons:x.reasons||{}}]));
     S.loaded=true; S.err=null;
@@ -249,7 +258,7 @@ const embedUrl = p => "https://maps.google.com/maps?q="+encodeURIComponent(mapQu
 
 function stats(){
   const rows=S.cands.map(p=>({p,n:S.totals[p.id]?.n||0,reasons:S.totals[p.id]?.reasons||{}})).sort((a,b)=>b.n-a.n||(a.p.sort||0)-(b.p.sort||0));
-  const voters=rows.reduce((a,r)=>a+r.n,0); const max=rows[0]?.n||0; const leaders=rows.filter(r=>max>0&&r.n===max);
+  const voters=S.voters??0; const max=rows[0]?.n||0; const leaders=rows.filter(r=>max>0&&r.n===max);
   return {rows,voters,max,tie:leaders.length>1};
 }
 
@@ -275,17 +284,18 @@ function banner(){
 }
 function viewMain(){
   if(!S.loaded) return banner()+(S.err?"":`<p class="muted">불러오는 중…</p>`);
-  const st=stats(); const mv=myVote(); const myP=mv&&S.cands.find(p=>p.id===mv.pid);
+  const st=stats(); const picks=myPicks(); const myPs=S.cands.filter(p=>picks.includes(p.id));
   return `${banner()}
   <section><div class="sec-h"><h2>숙소 투표</h2><span class="chip ${st.voters===N?"ok":"acc"} num">${st.voters}/${N}명 참여</span></div>
     <div class="panel">
       ${st.rows.length?st.rows.map(r=>{ const lead=st.max>0&&r.n===st.max;
-        return `<div class="vrow ${lead?"lead":""}"><span><b>${esc(r.p.name||"이름 확인 전")}</b> ${lead?`<span class="chip rec">${st.tie?"공동 1위":"1위"}</span>`:""}${myP&&myP.id===r.p.id?' <span class="chip ok">내 선택</span>':""}</span><span class="num"><b>${r.n}</b>표</span>
+        return `<div class="vrow ${lead?"lead":""}"><span><b>${esc(r.p.name||"이름 확인 전")}</b> ${lead?`<span class="chip rec">${st.tie?"공동 1위":"1위"}</span>`:""}${picks.includes(r.p.id)?' <span class="chip ok">내 선택</span>':""}</span><span class="num"><b>${r.n}</b>표</span>
           <span class="tr"><i style="width:${Math.round(r.n/N*100)}%"></i></span>
 </div>`; }).join(""):`<p class="muted small">후보가 아직 없어요.</p>`}
       <div class="dash"></div>
-      <p class="small">${myP?`<b>${esc(nick(S.me))}</b>의 선택: <b>${esc(myP.name)}</b> · 다른 숙소의 ‘이 숙소 선택’을 누르면 바뀌어요.`:`<b>${esc(nick(S.me))}</b>, 아래 카드에서 ‘이 숙소 선택’을 누르세요.`}</p>
-      <p class="muted small" style="margin-top:4px">누가 어디를 골랐는지는 공개되지 않아요.</p>
+      ${myPs.length?`<div class="spread"><p class="small" style="min-width:0"><b>${esc(nick(S.me))}</b>의 선택 ${myPs.length}곳: ${myPs.map(p=>`<b>${esc(p.name||"이름 확인 전")}</b>`).join(", ")}</p><button class="btn sm quiet" data-act="clear" style="flex:none">모두 취소</button></div>`
+        :`<p class="small"><b>${esc(nick(S.me))}</b>, 괜찮은 숙소를 모두 골라 주세요. 여러 곳 골라도 돼요.</p>`}
+      <p class="muted small" style="margin-top:4px">한 사람이 여러 곳을 고르면 각 숙소에 1표씩 들어가요. 누가 어디를 골랐는지는 공개되지 않아요.</p>
     </div></section>
   <section><div class="sec-h"><h2>숙소 후보 <span class="muted num" style="font-weight:500">${S.cands.length}</span></h2>${S.admin?`<button class="link small" data-act="admin-off">총무 모드 끄기</button>`:""}</div>
     <p class="small" style="margin-bottom:12px"><b>숙소 조건</b> <span class="muted">${esc(T.reqText)}</span></p>
@@ -321,7 +331,7 @@ function lookHtml(p){
   return out.join("");
 }
 function cardHtml(p){
-  const mv=myVote(); const mine=mv?.pid===p.id; const n=S.totals[p.id]?.n||0; const photo=safeUrl(p.photoUrl);
+  const picks=myPicks(); const mine=picks.includes(p.id); const n=S.totals[p.id]?.n||0; const photo=safeUrl(p.photoUrl);
   return `<article class="lcard ${mine?"mine":""}" id="pc-${esc(p.id)}">
     <div class="media">
       ${photo?`<a href="${esc(photo)}" target="_blank" rel="noopener"><img src="${esc(photo)}" alt="${esc(p.name)} ${esc(p.photoCap||"객실 사진")}" loading="lazy" referrerpolicy="no-referrer"><span class="cap">${esc(p.photoCap||"객실 사진")}</span></a>`
@@ -336,8 +346,8 @@ function cardHtml(p){
       </div>
       ${priceBlock(p)}
       <dl class="kv">${factsHtml(p)}</dl>
-      ${mine?`<div class="picked"><b>✓ 내가 고른 숙소 · 지금 ${n}표</b><span class="small">다른 숙소를 누르면 바뀌어요</span></div>`
-        :`<button class="btn block" data-act="pick" data-id="${esc(p.id)}">이 숙소 선택</button>`}
+      ${mine?`<div class="picked"><b>✓ 내가 고른 숙소 · 지금 ${n}표</b><button class="link small" data-act="unpick" data-id="${esc(p.id)}">선택 취소</button></div>`
+        :`<button class="btn block" data-act="pick" data-id="${esc(p.id)}">${picks.length?"이 숙소도 선택":"이 숙소 선택"}</button>`}
       <div class="look">${lookHtml(p)}</div>
       ${p.memo?`<p class="small muted" style="white-space:pre-wrap">${esc(p.memo)}</p>`:""}
       ${S.admin?`<div class="row"><button class="btn sm ghost" data-act="edit" data-id="${esc(p.id)}">정보 수정</button></div>`:""}
@@ -403,6 +413,11 @@ async function cast(pid, reasons){
   ls.set(`vote:${TRIP_KEY}:${S.me}`,{pid,reasons:reasons||[]});
   await load(true);
 }
+async function toggle(pid,on){
+  await rpc("toggle_vote",{p_trip:TRIP_KEY,p_voter:S.me,p_pid:pid,p_on:on});
+  const a=myPicks().filter(x=>x!==pid); if(on) a.push(pid); setPicks(a);
+  await load(true);
+}
 async function adminSave(p){ await rpc("admin_upsert_candidate",{p_pin:S.pin,p_trip:TRIP_KEY,p_id:p.id,p_data:stripMeta(p),p_sort:p.sort||Date.now()}); }
 function stripMeta(p){ const {id,sort,...d}=p; return d; }
 function adminFail(e){ if(/bad pin/.test(e.message)){ S.admin=false; S.pin=null; ss.del("pin"); render(); toast("총무 PIN이 맞지 않아요."); } else toast("저장하지 못했어요. 잠시 후 다시 시도하세요."); }
@@ -416,11 +431,17 @@ document.addEventListener("click", async ev=>{
   if(act==="switch") return openSheet({kind:"switch"});
   if(act==="map") return openSheet({kind:"map",id:b.dataset.id});
   if(act==="press"){ b.setAttribute("aria-pressed", b.getAttribute("aria-pressed")!=="true"); return; }
-  if(act==="pick"){
-    if(!S.me) return; const pid=b.dataset.id; const p=S.cands.find(x=>x.id===pid); const had=!!myVote();
+  if(act==="pick"||act==="unpick"){
+    if(!S.me) return; const pid=b.dataset.id; const on=act==="pick"; const p=S.cands.find(x=>x.id===pid); const old=b.textContent;
     b.disabled=true; b.textContent="저장하는 중…";
-    try{ await cast(pid,[]); toast(`${had?"바꿨어요":"선택했어요"} · ${p?.name||"숙소"} 지금 ${S.totals[pid]?.n||1}표`); }
-    catch(e){ toast("저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요."); if(b.isConnected){ b.disabled=false; b.textContent="이 숙소 선택"; } }
+    try{ await toggle(pid,on); toast(`${on?"골랐어요":"선택을 취소했어요"} · ${p?.name||"숙소"} 지금 ${S.totals[pid]?.n||0}표`); }
+    catch(e){ toast("저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요."); if(b.isConnected){ b.disabled=false; b.textContent=old; } }
+    return;
+  }
+  if(act==="clear"){
+    if(!S.me) return; b.disabled=true;
+    try{ await rpc("clear_vote",{p_trip:TRIP_KEY,p_voter:S.me}); setPicks([]); ls.del?.(`vote:${TRIP_KEY}:${S.me}`); await load(true); toast("내 선택을 모두 취소했어요."); }
+    catch(e){ b.disabled=false; toast("취소하지 못했어요. 다시 눌러 주세요."); }
     return;
   }
   if(act==="reasons") return openSheet({kind:"reasons",id:b.dataset.id});

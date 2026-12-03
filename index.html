@@ -279,11 +279,10 @@ function viewMain(){
   return `${banner()}
   <section><div class="sec-h"><h2>숙소 투표</h2><span class="chip ${st.voters===N?"ok":"acc"} num">${st.voters}/${N}명 참여</span></div>
     <div class="panel">
-      ${st.rows.length?st.rows.map(r=>{ const lead=st.max>0&&r.n===st.max; const c=planCost(r.p,T.baseNights);
-        const why=REASONS.filter(([k])=>r.reasons[k]).map(([k,l])=>`${l} ${r.reasons[k]}`).join(" · ");
+      ${st.rows.length?st.rows.map(r=>{ const lead=st.max>0&&r.n===st.max;
         return `<div class="vrow ${lead?"lead":""}"><span><b>${esc(r.p.name||"이름 확인 전")}</b> ${lead?`<span class="chip rec">${st.tie?"공동 1위":"1위"}</span>`:""}${myP&&myP.id===r.p.id?' <span class="chip ok">내 선택</span>':""}</span><span class="num"><b>${r.n}</b>표</span>
           <span class="tr"><i style="width:${Math.round(r.n/N*100)}%"></i></span>
-          <span class="small muted" style="grid-column:1/-1">${r.n?(why?"이유: "+esc(why):"이유 선택 없음"):"아직 표 없음"}${c.state==="ok"?` · ${T.baseNights}박 1인 ${nfmt(c.per)}원`:""}</span></div>`; }).join(""):`<p class="muted small">후보가 아직 없어요.</p>`}
+</div>`; }).join(""):`<p class="muted small">후보가 아직 없어요.</p>`}
       <div class="dash"></div>
       <p class="small">${myP?`<b>${esc(nick(S.me))}</b>의 선택: <b>${esc(myP.name)}</b> · 다른 숙소의 ‘이 숙소 선택’을 누르면 바뀌어요.`:`<b>${esc(nick(S.me))}</b>, 아래 카드에서 ‘이 숙소 선택’을 누르세요.`}</p>
       <p class="muted small" style="margin-top:4px">누가 어디를 골랐는지는 공개되지 않아요.</p>
@@ -337,7 +336,7 @@ function cardHtml(p){
       </div>
       ${priceBlock(p)}
       <dl class="kv">${factsHtml(p)}</dl>
-      ${mine?`<div class="picked"><b>✓ 내가 고른 숙소 · 지금 ${n}표</b><button class="link small" data-act="reasons" data-id="${esc(p.id)}">이유 고르기</button></div>`
+      ${mine?`<div class="picked"><b>✓ 내가 고른 숙소 · 지금 ${n}표</b><span class="small">다른 숙소를 누르면 바뀌어요</span></div>`
         :`<button class="btn block" data-act="pick" data-id="${esc(p.id)}">이 숙소 선택</button>`}
       <div class="look">${lookHtml(p)}</div>
       ${p.memo?`<p class="small muted" style="white-space:pre-wrap">${esc(p.memo)}</p>`:""}
